@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   let ready = false, pending = null, generation = 0;
-  const management = () => location.hash.startsWith('#dashboard') ||
+  const management = () => location.hash.startsWith('#dashboard') || location.hash.startsWith('#merchant-help/') ||
     ['#facebook-studio', '#account-deletion-admin', '#admin-notifications', '#data-requests'].includes(location.hash);
   function load() {
     if (ready) return Promise.resolve();

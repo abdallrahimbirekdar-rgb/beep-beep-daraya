@@ -29,6 +29,9 @@ def emit(root, text, suffix):
     (root / name).write_text(text, encoding='utf-8')
     return name
 
+def inline_css_key(css):
+    return 'inline-' + hashlib.sha256(css.encode()).hexdigest() + '.css'
+
 def bundle_html(root, html, optimized=None):
     optimized = optimized or {}
     feature_groups = {}
@@ -72,12 +75,13 @@ def bundle_html(root, html, optimized=None):
             continue
         if tag.lower().startswith('<style'):
             css = tag.split('>', 1)[1].rsplit('</', 1)[0]
+            css = optimized.get(inline_css_key(css), css)
         else:
             asset = local_file(root, attrs.get('href', ''))
             if asset is None:
                 flush_styles()
                 continue
-            css = asset.read_text(encoding='utf-8')
+            css = optimized.get(asset.name, asset.read_text(encoding='utf-8'))
         if attrs.get('media'):
             css = '@media ' + attrs['media'] + '{\n' + css + '\n}'
         group.append((match.start(), match.end(), css))
@@ -129,6 +133,11 @@ def bundle_html(root, html, optimized=None):
 def bundle_frontend(root):
     root = Path(root)
     sources = {path.name: path.read_text(encoding='utf-8') for path in root.glob('*.js') if not path.name.startswith('runtime-')}
+    sources.update({path.name: path.read_text(encoding='utf-8') for path in root.glob('*.css') if not path.name.startswith('runtime-')})
+    for path in root.rglob('*.html'):
+        for match in re.finditer(r'<style\b[^>]*>(.*?)</style\s*>', path.read_text(encoding='utf-8'), re.I | re.S):
+            css = match.group(1)
+            sources[inline_css_key(css)] = css
     helper = Path(__file__).with_name('minify_frontend.cjs')
     result = subprocess.run(['node', str(helper)], input=json.dumps(sources), text=True, capture_output=True, check=True)
     optimized = json.loads(result.stdout)

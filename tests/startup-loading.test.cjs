@@ -4,6 +4,15 @@ const fs = require('node:fs');
 const {JSDOM} = require('jsdom');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
+test('direct merchant guide opens its deferred tools before rendering', async () => {
+ const dom=new JSDOM('<head><script data-feature="management" data-src="/guide.js"></script></head><main id="app"></main>',{url:'https://damascus-shop.com/#merchant-help/shop/details',runScripts:'outside-only'});
+ const w=dom.window;w.api={};w.user={id:'owner'};let script,renders=0;
+ w.render=()=>renders++;w.document.head.append=s=>script=s;
+ w.eval(fs.readFileSync('feature-loading.js','utf8'));w.render();
+ assert.ok(script.src.endsWith('/guide.js'));assert.equal(renders,0);
+ script.onload();await flush();assert.equal(renders,1);dom.window.close();
+});
+
 test('home accepts a search while catalog is pending and retains it when data arrives', () => {
   const dom = new JSDOM('<main id="app"></main>', {
     url:'https://damascus-shop.com/', runScripts:'outside-only', pretendToBeVisual:true

@@ -26,7 +26,7 @@ const normalize=text=>text.replace(/المحلات/g,'المتاجر').replace(/
 for(const [source,entry] of [...dictionary]){const key=normalize(source);if(!dictionary.has(key))dictionary.set(key,entry);}
 const baseKeys=[...dictionary.keys()].filter(k=>/[\u0621-\u064a]/.test(k)&&k.length>=4).sort((a,b)=>b.length-a.length);
 const escapeRegex=s=>s.replace(/[.*+?^$()|{}\[\]\\]/g,'\\$&');
-const phrasePattern=new RegExp('(?<![\\u0621-\\u064a])(?:'+baseKeys.map(escapeRegex).join('|')+')(?![\\u0621-\\u064a])','gu');
+let phrasePattern;
 function translate(text,target=lang){
  if(!text)return text;
  text=text.replace(/([−-]?[\d٠-٩۰-۹][\d٠-٩۰-۹\s.,٬٫]*)\s*(SYP|ل\.س)/g,(_match,raw)=>{const digits=raw.replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))),value=Number(digits.replace(/−/g,'-').replace(/[^0-9-]/g,''));return value.toLocaleString(target==='ar'?'ar-SY':target==='en'?'en-GB':'de-DE')+(target==='ar'?' ل.س':' SYP');});
@@ -47,12 +47,16 @@ function translate(text,target=lang){
  m=normal.match(/^هذه الخدمة مقفلة في اشتراك (.+)\.$/);if(m)return choose('This service is locked on the ','Diese Funktion ist gesperrt im ')+translate(m[1],target)+choose(' plan.','-Paket.');
  const arabicDigits=s=>s.replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)));
  if(/^[\d٠-٩\s.,٬٫–−-]+ ل\.س$/.test(normal)){const raw=arabicDigits(normal).replace(/٬/g,',').replace(/٫/g,'.').replace(/−/g,'-').replace(/[^0-9.-]/g,''),n=Number(raw);if(Number.isFinite(n))return n.toLocaleString(target==='en'?'en-GB':'de-DE')+' SYP';}
+ // Most visits use Arabic: compile the large fallback expression only when needed.
+ phrasePattern ||= new RegExp('(?<![\\u0621-\\u064a])(?:'+baseKeys.map(escapeRegex).join('|')+')(?![\\u0621-\\u064a])','gu');
  let output=normal.replace(phrasePattern,key=>dictionary.get(key)?.[target]||key);
  output=output.replace(' · داريا',' · Daraya');
  return arabicDigits(output);
 }
 function sourceValue(node,value,cache){const prev=cache.get(node);return prev&&value===prev.output?prev.source:value;}
+let scheduledApply=null;
 function apply(){
+ if(scheduledApply!==null){cancelAnimationFrame(scheduledApply);scheduledApply=null;}
  observer.disconnect();
  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
  document.title=lang==='ar'?'سوق داريا الإلكتروني | داريا':lang==='en'?'Daraya Online Market | Daraya':'Daraya Online-Markt | Daraya';
@@ -71,7 +75,11 @@ function apply(){
  });
  observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['placeholder','aria-label','alt','title']});
 }
-const observer=new MutationObserver(apply);
+// Rendering a shop can trigger many observers. Translate the finished DOM once
+// per frame instead of walking the whole page after each intermediate update.
+const observer=new MutationObserver(()=>{
+ if(scheduledApply===null)scheduledApply=requestAnimationFrame(()=>{scheduledApply=null;apply();});
+});
 window.ShahinI18n={translate,translationFor(text,target){return (catalogDictionary.get(text)||dictionary.get(text)||dictionary.get(normalize(text)))?.[target]||'';},setCatalog(stores,products){
  catalogDictionary=new Map();
  const add=(source,en,de,preferBase=false)=>{if(!source)return;const base=dictionary.get(source)||dictionary.get(normalize(source));if(en||de||base)catalogDictionary.set(source,{en:(preferBase?base?.en:null)||en||base?.en||source,de:(preferBase?base?.de:null)||de||base?.de||source});};

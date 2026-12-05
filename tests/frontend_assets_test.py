@@ -11,6 +11,17 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 class FrontendAssetsTests(unittest.TestCase):
+    def test_css_optimizer_preserves_custom_properties_urls_and_rule_order(self):
+        css = '/* readable source */ :root { --accent: #173b35; } .x { width: calc(100% - 20px); background: url("../images/a.webp"); color: red; } @media (max-width: 600px) { .x { color: blue; } }'
+        helper = Path(__file__).parents[1]/'scripts/minify_frontend.cjs'
+        optimized = json.loads(subprocess.check_output(['node', str(helper)], input=json.dumps({'a.css':css}).encode()))['a.css']
+        self.assertLess(len(optimized), len(css))
+        self.assertIn('--accent:#173b35', optimized)
+        self.assertIn('calc(100% - 20px)', optimized)
+        self.assertIn('../images/a.webp', optimized)
+        # Equivalent short color forms are allowed (blue becomes #00f).
+        self.assertLess(optimized.index('color:red'), optimized.index('color:#00f'))
+
     def test_classic_scripts_keep_order_global_bindings_and_non_strict_behavior(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

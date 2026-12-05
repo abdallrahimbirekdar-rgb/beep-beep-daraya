@@ -12,7 +12,9 @@ async function buildPreviews(root) {
 
   const files = await fs.readdir(imageDirectory, { recursive: true });
   const previews = {};
-  for (const file of files.filter(name => /\.jpe?g$/i.test(name)).sort()) {
+  // WebP/PNG originals can still be large; cards use previews for every raster
+  // format while the gallery continues to open the untouched original.
+  for (const file of files.filter(name => /\.(?:jpe?g|png|webp)$/i.test(name)).sort()) {
     const input = await fs.readFile(path.join(imageDirectory, file));
     const preview = await sharp(input).autoOrient()
       .resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true })
